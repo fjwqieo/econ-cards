@@ -13,23 +13,12 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from ig_api import HOSTS, Graph, GraphError, load_token, token_family  # noqa: E402
+from ig_api import (  # noqa: E402
+    HOSTS, NEEDED_SCOPES, Graph, GraphError, emit, find_candidates, is_not_instagram,
+    load_token, summary, token_family, write_summary,
+)
 
 KST = dt.timezone(dt.timedelta(hours=9))
-NEEDED = ("instagram_basic", "instagram_content_publish")
-IN_ACTIONS = os.environ.get("GITHUB_ACTIONS") == "true"
-summary: list[str] = []
-
-
-def emit(kind: str, title: str, text: str) -> None:
-    """kind: info / notice / warning / error. notice 이상은 Actions 실행 화면 상단에도 표시된다."""
-    if IN_ACTIONS and kind != "info":
-        data = text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
-        print(f"::{kind} title={title}::{data}", flush=True)
-    else:
-        print(f"[{title}] {text}", flush=True)
-    mark = {"info": "", "notice": "", "warning": "(주의) ", "error": "(실패) "}[kind]
-    summary.append(f"- {mark}**{title}**: {text}")
 
 
 def when(ts) -> str:
@@ -45,9 +34,8 @@ def verify(g: Graph, candidates: dict[str, str]) -> list[dict]:
         try:
             info = g.get(ig_id, {"fields": "id,username,media_count"})
         except GraphError as e:
-            if "nonexisting field" in (e.error.get("message") or ""):
-                continue  # 인스타그램 계정이 아닌 노드(예: 페이스북 페이지)
-            emit("warning", "계정 확인", f"ID {ig_id}({source}) 조회 실패: {e}")
+            if not is_not_instagram(e):
+                emit("warning", "계정 확인", f"ID {ig_id}({source}) 조회 실패: {e}")
             continue
         name = f"@{info.get('username', '?')}"
         try:
@@ -79,7 +67,7 @@ def check_facebook(token: str) -> list[dict]:
              f" · 유효 {'예' if dbg.get('is_valid') else '아니오'} · 만료 {when(dbg.get('expires_at'))}"
              f" · 데이터 접근 만료 {when(dbg.get('data_access_expires_at'))}")
         scopes = dbg.get("scopes") or []
-        missing = [s for s in NEEDED if s not in scopes]
+        missing = [s for s in NEEDED_SCOPES if s not in scopes]
         emit("error" if missing else "info", "권한",
              (f"빠진 권한: {', '.join(missing)} · " if missing else "필요한 권한 있음 · ")
              + f"전체: {', '.join(scopes) or '없음'}")
@@ -87,25 +75,9 @@ def check_facebook(token: str) -> list[dict]:
             emit("error", "토큰 정보", "토큰이 유효하지 않습니다(만료·취소). 새 토큰을 발급해 IG_TOKEN 시크릿을 바꿔야 합니다.")
             return []
 
-    candidates: dict[str, str] = {}
-    lookups = (
-        ("me/assigned_instagram_accounts", {"fields": "id,username"}, lambda item: item),
-        ("me/accounts", {"fields": "instagram_business_account{id,username}", "limit": 100},
-         lambda item: item.get("instagram_business_account")),
-    )
-    for path, params, pick in lookups:
-        try:
-            found = [pick(item) for item in g.get(path, params).get("data", [])]
-            found = [f for f in found if f and f.get("id")]
-            emit("info", "계정 찾기", f"/{path} → {len(found)}개")
-            for f in found:
-                candidates.setdefault(str(f["id"]), f"/{path}")
-        except GraphError as e:
-            emit("info", "계정 찾기", f"/{path} → 사용할 수 없음({e})")
-    for gs in dbg.get("granular_scopes") or []:
-        if gs.get("scope") in NEEDED:
-            for tid in gs.get("target_ids") or []:
-                candidates.setdefault(str(tid), f"권한 대상({gs['scope']})")
+    candidates, notes = find_candidates(g, dbg)
+    for note in notes:
+        emit("info", "계정 찾기", note)
     return verify(g, candidates)
 
 
@@ -123,18 +95,14 @@ def finish(accounts: list[dict]) -> int:
     if accounts:
         ids = ", ".join(f"@{a['username']} = {a['id']}" for a in accounts)
         emit("notice", "결과", f"게시 준비 완료. 게시에 쓸 인스타그램 계정 ID: {ids}")
-        code = 0
     else:
         emit("error", "결과", "게시할 수 있는 인스타그램 계정을 찾지 못했습니다. 위의 오류를 확인하세요.")
-        code = 1
-    path = os.environ.get("GITHUB_STEP_SUMMARY")
-    if path:
-        with open(path, "a", encoding="utf-8") as f:
-            f.write("## IG_TOKEN 점검 결과\n\n" + "\n".join(summary) + "\n")
-    return code
+    write_summary("IG_TOKEN 점검 결과")
+    return 0 if accounts else 1
 
 
 def main() -> int:
+    summary.clear()
     token = load_token()
     if not token:
         emit("error", "토큰 없음",

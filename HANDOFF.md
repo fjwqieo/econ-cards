@@ -59,4 +59,7 @@
 - 저장소 구조: `posts/YYYY-MM-DD/src/*.html`(원본) → `posts/YYYY-MM-DD/*.jpg`(렌더링 결과). `caption.txt`는 5번에서 추가. 렌더링 명령: `python render.py posts/2026-12-03/src posts/2026-12-03`
 - 2번 완료: 13장 모두 1080×1350 JPEG. 브라우저가 실제로 그린 폰트를 CDP(CSS.getPlatformFontsForNode)로 검사한 결과, 모두 웹폰트 Noto Sans KR·Inter이고 대체 폰트·로딩 오류는 0건. 이슈 카드(03~12) 아래쪽 약 1/4 여백은 원본 디자인 그대로(조정 여부 미정).
 - 3번 제안: 토큰 검증은 GitHub Actions 수동 실행 워크플로에서 하기. 토큰 값이나 그 일부는 출력하지 않고, 판별 결과(토큰 종류, 계정 ID 조회 성공 여부)만 로그에 남김.
-- 다음 할 일: 첫 커밋 push 확인 → 3번 토큰 검증.
+- 첫 커밋 push 완료(PC의 git). 이후 변경은 클라우드 세션이 만든 bundle 파일을 PC에서 `git pull <bundle> main` → `git push`로 반영.
+- 3번 완료(Token check 워크플로): EAA… 토큰(graph.facebook.com), API v27.0. 게시 계정 @dailecon(ID 17841479555733203)은 `/me/assigned_instagram_accounts`에서 나옴(`/me/accounts`는 0개). 게시 한도 0/100 조회 성공 = 게시 권한 있음. debug_token은 '앱 토큰 또는 앱 관리자 토큰 필요'로 실패해 만료 여부는 API로 확인 못 함(대시보드 표시 '만료되지 않음' 기준).
+- 4번(Publish 워크플로) 작성: 수동 실행은 기본 dry-run(컨테이너 FINISHED까지만), publish를 골라야 실제 게시. 예약 실행(07:30 KST)은 저장소 변수 AUTO_PUBLISH=on일 때만. 보류는 `posts/<날짜>/HOLD`. 캡션 첫 줄이 같은 게시물이 있으면 중복으로 보고 건너뜀. 이미지 주소는 GitHub Pages(사용자 승인, 12/4) → 안 되면 raw, 둘 다 내용 해시로 확인.
+- 다음 할 일: Pages 켜기 확인 → Publish dry-run(12/3 카드 13장으로 장수 제한 확인) → 5번 첫 게시(실행 전 최종 확인).

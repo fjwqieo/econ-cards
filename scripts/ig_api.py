@@ -1,4 +1,4 @@
-"""Instagram Graph API 호출 도우미 (표준 라이브러리만 사용).
+"""Instagram Graph API 호출 도우미와 실행 결과 출력 (표준 라이브러리만 사용).
 
 토큰은 절대 출력하지 않는다. 요청 URL은 로그에 남기지 않고, 오류 메시지에 토큰 문자열이
 섞여 오면 ***로 지운다. 공개 저장소의 Actions 로그는 누구나 볼 수 있다는 점도 기억할 것.
@@ -15,7 +15,34 @@ HOSTS = {
     "facebook": "https://graph.facebook.com",    # EAA… 토큰 (페이스북·통합 로그인, 시스템 사용자)
     "instagram": "https://graph.instagram.com",  # IG… 토큰 (인스타그램 로그인)
 }
+NEEDED_SCOPES = ("instagram_basic", "instagram_content_publish")
 
+
+# ---------------------------------------------------------------- 출력 (Actions 주석 + Summary)
+
+IN_ACTIONS = os.environ.get("GITHUB_ACTIONS") == "true"
+summary: list[str] = []
+
+
+def emit(kind: str, title: str, text: str) -> None:
+    """kind: info / notice / warning / error. notice 이상은 Actions 실행 화면 상단에도 표시된다."""
+    if IN_ACTIONS and kind != "info":
+        data = text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+        print(f"::{kind} title={title}::{data}", flush=True)
+    else:
+        print(f"[{title}] {text}", flush=True)
+    mark = {"info": "", "notice": "", "warning": "(주의) ", "error": "(실패) "}[kind]
+    summary.append(f"- {mark}**{title}**: {text}")
+
+
+def write_summary(heading: str) -> None:
+    path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if path:
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(f"## {heading}\n\n" + "\n".join(summary) + "\n")
+
+
+# ---------------------------------------------------------------- Graph API
 
 def load_token() -> str:
     return os.environ.get("IG_TOKEN", "").strip()
@@ -40,14 +67,17 @@ class GraphError(Exception):
     def code(self):
         return self.error.get("code")
 
+    @property
+    def message(self) -> str:
+        return self.error.get("error_user_msg") or self.error.get("message") or ""
+
     def describe(self) -> str:
         e = self.error
         parts = [f"HTTP {self.status}" if self.status else "네트워크 오류"]
         for key in ("code", "error_subcode", "type"):
             if e.get(key) is not None:
                 parts.append(f"{key}={e[key]}")
-        msg = e.get("error_user_msg") or e.get("message") or ""
-        text = " ".join(parts) + (f": {msg}" if msg else "")
+        text = " ".join(parts) + (f": {self.message}" if self.message else "")
         if e.get("fbtrace_id"):
             text += f" (fbtrace_id={e['fbtrace_id']})"
         return text
@@ -75,7 +105,7 @@ class Graph:
         else:  # POST는 토큰을 URL이 아닌 본문에 싣는다
             req = urllib.request.Request(url, data=body.encode(), method=method)
         try:
-            with urllib.request.urlopen(req, timeout=60) as resp:
+            with urllib.request.urlopen(req, timeout=120) as resp:
                 raw = resp.read()
                 headers = resp.headers
         except urllib.error.HTTPError as exc:
@@ -108,3 +138,37 @@ class Graph:
         if version:
             self.version = version
         return version
+
+
+def find_candidates(g: Graph, debug: dict | None = None) -> tuple[dict[str, str], list[str]]:
+    """EAA 토큰으로 게시 후보 인스타그램 계정 ID를 찾는다.
+
+    돌려주는 값: ({계정 ID: 찾은 곳}, 조회 기록). 통합 로그인·시스템 사용자 토큰은
+    /me/assigned_instagram_accounts에서, 페이스북 페이지 연결형은 /me/accounts에서 나온다.
+    """
+    candidates: dict[str, str] = {}
+    notes: list[str] = []
+    lookups = (
+        ("me/assigned_instagram_accounts", {"fields": "id,username"}, lambda item: item),
+        ("me/accounts", {"fields": "instagram_business_account{id,username}", "limit": 100},
+         lambda item: item.get("instagram_business_account")),
+    )
+    for path, params, pick in lookups:
+        try:
+            found = [pick(item) for item in g.get(path, params).get("data", [])]
+            found = [f for f in found if f and f.get("id")]
+            notes.append(f"/{path} → {len(found)}개")
+            for f in found:
+                candidates.setdefault(str(f["id"]), f"/{path}")
+        except GraphError as e:
+            notes.append(f"/{path} → 사용할 수 없음({e})")
+    for gs in (debug or {}).get("granular_scopes") or []:
+        if gs.get("scope") in NEEDED_SCOPES:
+            for tid in gs.get("target_ids") or []:
+                candidates.setdefault(str(tid), f"권한 대상({gs['scope']})")
+    return candidates, notes
+
+
+def is_not_instagram(e: GraphError) -> bool:
+    """후보 ID가 인스타그램 계정이 아닌 노드(예: 페이스북 페이지)라서 난 오류인지."""
+    return "nonexisting field" in e.message

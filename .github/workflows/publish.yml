@@ -1,0 +1,49 @@
+name: Publish
+
+# 인스타그램 캐러셀 게시: posts/<날짜>/*.jpg(파일 이름 순서) + caption.txt
+# - 수동 실행: Actions → Publish → Run workflow
+#     mode=dry-run(기본) → 게시 직전(컨테이너 FINISHED)까지만 확인하고 게시하지 않는다.
+#     mode=publish       → 실제 게시. 공개되는 작업이니 확인 후에만 고를 것.
+# - 예약 실행: 매일 07:30 KST. 저장소 변수 AUTO_PUBLISH가 on일 때만 돈다(그 전에는 건너뜀).
+# - 보류: posts/<날짜>/HOLD 파일이 있으면 그날은 게시하지 않는다.
+# - 중복 방지: 캡션 첫 줄이 같은 게시물이 이미 있으면 다시 올리지 않는다.
+on:
+  workflow_dispatch:
+    inputs:
+      date:
+        description: "게시할 날짜 폴더 posts/YYYY-MM-DD (비우면 어제, 한국시간)"
+        required: false
+        default: ""
+      mode:
+        description: "dry-run: 게시 직전까지만 확인 / publish: 실제 게시"
+        type: choice
+        options:
+          - dry-run
+          - publish
+        default: dry-run
+  schedule:
+    - cron: "30 22 * * *"  # 07:30 KST. GitHub 사정으로 몇 분~수십 분 늦게 시작할 수 있음
+
+permissions:
+  contents: read
+  pages: read
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.event_name != 'schedule' || vars.AUTO_PUBLISH == 'on'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - name: Publish carousel
+        env:
+          IG_TOKEN: ${{ secrets.IG_TOKEN }}
+          IG_USER_ID: ${{ vars.IG_USER_ID }}
+          GH_TOKEN: ${{ github.token }}
+          MODE: ${{ github.event_name == 'schedule' && 'publish' || inputs.mode }}
+          POST_DATE: ${{ inputs.date }}
+        run: python3 scripts/ig_publish.py
