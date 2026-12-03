@@ -62,4 +62,5 @@
 - 첫 커밋 push 완료(PC의 git). 이후 변경은 클라우드 세션이 만든 bundle 파일을 PC에서 `git pull <bundle> main` → `git push`로 반영.
 - 3번 완료(Token check 워크플로): EAA… 토큰(graph.facebook.com), API v27.0. 게시 계정 @dailecon(ID 17841479555733203)은 `/me/assigned_instagram_accounts`에서 나옴(`/me/accounts`는 0개). 게시 한도 0/100 조회 성공 = 게시 권한 있음. debug_token은 '앱 토큰 또는 앱 관리자 토큰 필요'로 실패해 만료 여부는 API로 확인 못 함(대시보드 표시 '만료되지 않음' 기준).
 - 4번(Publish 워크플로) 작성: 수동 실행은 기본 dry-run(컨테이너 FINISHED까지만), publish를 골라야 실제 게시. 예약 실행(07:30 KST)은 저장소 변수 AUTO_PUBLISH=on일 때만. 보류는 `posts/<날짜>/HOLD`. 캡션 첫 줄이 같은 게시물이 있으면 중복으로 보고 건너뜀. 이미지 주소는 GitHub Pages(사용자 승인, 12/4) → 안 되면 raw, 둘 다 내용 해시로 확인.
-- 다음 할 일: Pages 켜기 확인 → Publish dry-run(12/3 카드 13장으로 장수 제한 확인) → 5번 첫 게시(실행 전 최종 확인).
+- Pages 켜짐(https://fjwqieo.github.io/econ-cards/). Publish dry-run 성공: 13장 캐러셀 컨테이너 FINISHED → 13장 그대로 게시 가능(10장으로 줄일 필요 없음).
+- 5번 최종 확인(12/4): 브랜드명 '어제의 경제' 유지, 엔비디아 포인트 문구는 시점을 빼고 '美 의회 청문회 후속 발언이 다음 변수'로 수정, 캡션 초안 그대로, 준비되는 대로 수동 게시(mode=publish).
