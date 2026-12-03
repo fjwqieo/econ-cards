@@ -11,6 +11,8 @@ posts/YYYY-MM-DD/     하루치 게시물
   *.jpg               렌더링 결과, 인스타그램에 올라가는 이미지
   caption.txt         캡션 (예정)
 render.py             HTML → JPEG(1080×1350) 렌더러
+scripts/              인스타그램 Graph API 스크립트
+.github/workflows/    GitHub Actions 워크플로
 HANDOFF.md            진행 계획과 규칙
 ```
 
@@ -23,3 +25,8 @@ python render.py posts/2026-12-03/src posts/2026-12-03
 ```
 
 Google Fonts(Noto Sans KR, Inter)를 불러오므로 인터넷 연결이 필요합니다.
+
+## 워크플로 (GitHub Actions)
+
+- **Token check** (수동 실행): `IG_TOKEN` 시크릿의 종류·권한·만료, 게시할 인스타그램 계정 ID, 게시 한도를 확인합니다. 게시는 하지 않습니다.
+  실행: Actions 탭 → Token check → Run workflow. 결과는 실행 화면의 Summary에 정리됩니다.

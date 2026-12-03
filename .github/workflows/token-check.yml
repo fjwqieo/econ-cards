@@ -1,0 +1,21 @@
+name: Token check
+
+# 수동 실행 전용: Actions 탭 → Token check → Run workflow
+# IG_TOKEN 시크릿으로 토큰 종류·권한·만료, 게시할 인스타그램 계정 ID, 게시 한도를 확인한다.
+# 게시는 하지 않는다. 결과는 실행 화면의 Summary에 정리된다.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - name: Check IG_TOKEN
+        env:
+          IG_TOKEN: ${{ secrets.IG_TOKEN }}
+        run: python3 scripts/ig_check.py
